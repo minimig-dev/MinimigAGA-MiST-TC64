@@ -9,6 +9,7 @@ module rtl8019
 (
 	input             clk,
 	input             rst,
+
 	input             rd,
 	input             wr,
 	input      [4:0]  addr,
@@ -31,8 +32,8 @@ module rtl8019
 	input       [7:0] mac_byte
 );
 
-// rst[20], irq[19], is_full[18], tx_ready[17], rx_ready[16], tx_count[15:0]
-assign status = { 8'ha8, 3'h00, isr[7], irq, full, tx_ready, rx_ready, 5'h00, tbcr };
+// rst[19], is_full[18], tx_ready[17], rx_ready[16], tx_count[15:0]
+assign status = { 8'ha8, 4'h00, isr[7], full, tx_ready, rx_ready, 5'h00, tbcr };
 
 // NE2000 registers
 reg [7:0]  cr;             // command register
@@ -164,12 +165,8 @@ end
 // register read
 always @(*) begin
 	reg_do = 8'd0;
-	// cr is available on all pages
-	if (addr == 0) begin
-		reg_do = cr;
-	end
 	// page 0
-	else if (ps == 0) begin
+	if (ps == 0) begin
 		case (addr)
 			5'h03: reg_do = bnry;
 			5'h04: reg_do = tsr;
@@ -183,7 +180,7 @@ always @(*) begin
 		endcase
 	end
 	// page 1
-	else if (ps == 1) begin
+	if (ps == 1) begin
 		case (addr)
 			5'h01: reg_do = mac[47:40];
 			5'h02: reg_do = mac[39:32];
@@ -196,13 +193,17 @@ always @(*) begin
 		endcase
 	end
 	// page 3
-	else if (ps == 3) begin
+	if (ps == 3) begin
 		case (addr)
 			5'h03: reg_do = 8'h08; // jumper mode
 			5'h04: reg_do = 8'h90; // irq 3, port 0x300
 			5'h06: reg_do = 8'h40; // full duplex
 			default: ;
 		endcase
+	end
+	// cr is available on all pages
+	if (addr == 0) begin
+		reg_do = cr;
 	end
 end
 
@@ -216,7 +217,7 @@ wire [15:0] dma_do = (wts) ? dma_word : { dma_byte, dma_byte };
 
 // CPU read
 always @(*) begin
-	// omitted RD check here to avoid redundant mixing
+	// omitted RD check here to avoid redundant muxing
 	dout = (dma_port) ? dma_do : { reg_do, reg_do };
 end
 
@@ -369,21 +370,8 @@ always @(posedge clk) begin
 	end else begin
 		if (wr_pe) begin
 			if (!dma_port) begin
-				// cr is available on all pages
-				if (addr == 0) begin
-					{ cr[7:3], cr[1:0] } <= { din[7:3], din[1:0] };
-					if (!din[0]) begin
-						// not stop
-						if (din[2]) begin
-							cr[2] <= 1'b1; // TXP
-						end
-						if (rbcr_is_0 && (din[3] || din[4])) begin
-							isr[6] <= 1'b1; // RDC
-						end
- 					end
-				end
 				// page 0
-				else if (ps == 0) begin
+				if (ps == 0) begin
 					case (addr)
 						5'h01: pstart <= din[7:0];
 						5'h02: pstop <= din[7:0];
@@ -404,8 +392,21 @@ always @(posedge clk) begin
 					endcase
 				end
 				// page 1
-				else if (ps == 1) begin
+				if (ps == 1) begin
 					if (addr == 7) curr <= din[7:0];
+				end
+				// cr is available on all pages
+				if (addr == 0) begin
+					{ cr[7:3], cr[1:0] } <= { din[7:3], din[1:0] };
+					if (!din[0]) begin
+						// not stop
+						if (din[2]) begin
+							cr[2] <= 1'b1; // TXP
+						end
+						if (rbcr_is_0 && (din[3] || din[4])) begin
+							isr[6] <= 1'b1; // RDC
+						end
+ 					end
 				end
 			end
 		end
@@ -431,7 +432,7 @@ always @(posedge clk) begin
 			tbcr <= 11'd0;
 		end
 		// stop mode
-		isr[7] <= stop & ~tx_rd & ~rx_wr; // RST
+		isr[7] <= (stop && ~tx_rd && ~rx_wr); // RST
 	end
 end
 

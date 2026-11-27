@@ -1,5 +1,5 @@
 //
-// X-Surf Ethernet card implementation for Minimig
+// X-Surf Ethernet card implementation
 // Copyright (c) 2026 Eugene Azarov <rusjaz@gmail.com>
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
@@ -11,6 +11,7 @@ module xsurf
     input             clk7_en,
     input             rst,
     input             sel,
+
     input             cpu_rd,
     input             cpu_hwr,
     input             cpu_lwr,
@@ -34,7 +35,7 @@ module xsurf
 localparam ETH_BASE = 16'h8600; // port 0x300
 
 wire sel_eth = (addr[15:6] == ETH_BASE[15:6]);
-wire sel_40h = (addr[7:1] == 7'h20) && !addr[11] && !addr[15];
+wire sel_40h = !addr[15] && !addr[11] && (addr[7:1] == 7'h20);
 
 wire eth_irq;
 wire [15:0] eth_dout;
@@ -68,6 +69,7 @@ rtl8019 rtl8019_eth
 (
     .clk(clk),
     .rst(rst),
+
     .rd(rd),
     .wr(wr),
     .addr(addr[5:1]),
