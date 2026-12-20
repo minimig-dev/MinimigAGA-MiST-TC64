@@ -102,7 +102,8 @@ port(
 	-- Host interface
 	host_req : out std_logic;
 	host_ack : in std_logic :='0';
-	host_q : in std_logic_vector(15 downto 0) := "----------------"
+	host_q : in std_logic_vector(15 downto 0) := "----------------";
+	wb_pending : in std_logic := '0'
 );
 end TG68K;
 
@@ -177,6 +178,7 @@ signal akiko_wr : std_logic;
 signal akiko_req : std_logic;
 signal akiko_ack : std_logic;
 signal host_req_r : std_logic;
+signal wb_pend_r : std_logic := '0';
 
 SIGNAL sel_nmi_vector   : std_logic;
 
@@ -492,7 +494,8 @@ process(clk,cpuaddr) begin
 			akiko_req<='0';
 			akiko_wr<='0';
 		end if;
-		if sel_akiko='1' and state(1)='1' and slower(2)='0' then
+		wb_pend_r <= wb_pending;
+		if sel_akiko='1' and state(1)='1' and slower(2)='0' and wb_pend_r='0' and wb_pending='0' then
 			akiko_req<=not clkena;
 			if state(0)='1' then -- write cycle
 				akiko_wr<='1';
@@ -594,7 +597,7 @@ begin
 	-- slower(0) is guaranteed to be high for more than 4 cycles.
 	-- When throttling chip-only cycles, block_turbo and sel_nmi_vector will prevent ram_cs going low, so their being late here shouldn't matter.
 	chipset_cycle <= '1' when cpu_internal='0' and clkena_in='1' and slower(0)='0' and (sel_ram='0' OR sel_nmi_vector='1' or block_turbo='1')
-		 and sel_gayle_ide='0' AND sel_akiko='0' and sel_undecoded_d='0' else '0';
+		 and sel_gayle_ide='0' AND sel_akiko='0' and sel_undecoded_d='0' and wb_pend_r='0' else '0';
 
 	PROCESS (clk) BEGIN
 	  IF rising_edge(clk) THEN

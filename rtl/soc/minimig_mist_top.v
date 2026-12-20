@@ -198,6 +198,7 @@ wire           tg68_ovr;
 
 wire tg68_host_req;
 wire tg68_host_ack;
+wire sd_wb_pending;
 
 // rtg
 wire    [10:0] rtg_reg_addr;
@@ -456,7 +457,8 @@ TG68K #(
   .audio_buf(aud_addr[15]),
   .audio_int(aud_int),
   .host_req(tg68_host_req),
-  .host_ack(tg68_host_ack)
+  .host_ack(tg68_host_ack),
+  .wb_pending(sd_wb_pending)
 );
 
 assign tg68_host_ack=tg68_host_req; // Prevent lockups on reads to not-yet-implemented Akiko registers.
@@ -503,6 +505,7 @@ sdram_ctrl sdram (
   .hostRD       (host_data),
   .hostena      (host_ack),
   // Fast RAM
+  .wb_pending   (sd_wb_pending    ),
   .cpuena       (tg68_cpuena      ),
   .cpuRD        (tg68_cout        ),
   .cpuWR        (tg68_cin         ),
@@ -586,6 +589,7 @@ sdram_ctrl #(.addr_prefix_bits(1), .addr_prefix(0), .fast_write(1)) sdram (
   .hostRD       (host_data),
   .hostena      (host_ack),
   // Fast RAM
+  .wb_pending   (sd_wb_pending    ),
   .cpuena       (chipram_ready    ),
   .cpuRD        (chipram_cout     ),
   .cpuWR        (tg68_cin         ),
