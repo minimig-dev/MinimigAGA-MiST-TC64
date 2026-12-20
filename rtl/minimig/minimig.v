@@ -546,6 +546,12 @@ assign init_b = vsync_t;
 //--------------------------------------------------------------------------------------
 
 //instantiate agnus
+wire        bitplane_dma;
+wire        bitplane_fetch_phase;
+wire        bitplane_fetch_phase_valid;
+wire        bitplane_fetch_unit_start;
+wire        agnus_vblank;
+
 agnus AGNUS1
 (
 	.clk(clk),
@@ -561,6 +567,10 @@ agnus AGNUS1
 	.address_in(cpu_address_out[8:1]),
 	.address_out(dma_address_out),
 	.reg_address_out(reg_address),
+	.bitplane_dma(bitplane_dma),
+	.bitplane_fetch_phase(bitplane_fetch_phase),
+	.bitplane_fetch_phase_valid(bitplane_fetch_phase_valid),
+	.bitplane_fetch_unit_start(bitplane_fetch_unit_start),
   .cpu_custom(cpu_custom),
 	.dbr(dbr),
 	.dbwe(dbwe),
@@ -570,7 +580,7 @@ agnus AGNUS1
 	.vsyncpol(vsyncpol),
 	._csync(_csync_i),
 	.blank(blank),
-	.vblank_out(),
+	.vblank_out(agnus_vblank),
 	.long_frame(long_frame),
 	.track_vsync(track_vsync),
 	.sol(sol),
@@ -806,6 +816,11 @@ denise DENISE1
   .cck(cck),
 	.reset(reset),
 	.strhor(strhor_denise),
+	.ocs_blank(~_hsync_i | agnus_vblank),
+	.bitplane_dma(bitplane_dma),
+	.bitplane_fetch_phase(bitplane_fetch_phase),
+	.bitplane_fetch_phase_valid(bitplane_fetch_phase_valid),
+	.bitplane_fetch_unit_start(bitplane_fetch_unit_start),
 	.reg_address_in(reg_address),
 	.data_in(custom_data_in),
   .chip48(chip48),
