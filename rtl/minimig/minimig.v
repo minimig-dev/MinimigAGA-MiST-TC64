@@ -550,6 +550,7 @@ wire        bitplane_dma;
 wire        bitplane_fetch_phase;
 wire        bitplane_fetch_phase_valid;
 wire        bitplane_fetch_unit_start;
+wire        blit_nasty;
 wire        agnus_vblank;
 
 agnus AGNUS1
@@ -592,6 +593,7 @@ agnus AGNUS1
   .harddis(harddis),
   .varbeamen(varbeamen),
 	.int3(int3),
+	.blit_nasty(blit_nasty),
 	.audio_dmal(audio_dmal),
 	.audio_dmas(audio_dmas),
 	.disk_dmal(disk_dmal),
@@ -976,6 +978,7 @@ minimig_m68k_bridge CPU1
 	.vpa(sel_cia),
 	.dbr(dbr),
 	.dbs(dbs),
+	.blit_nasty(blit_nasty),
 	.xbs(xbs),
   .nrdy(gayle_nrdy),
 	.bls(bls),
