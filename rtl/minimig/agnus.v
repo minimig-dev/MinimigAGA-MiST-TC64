@@ -66,6 +66,10 @@ module agnus
   input   [8:1] address_in,      // 256 words (512 bytes) adress input,
   output  reg [20:1] address_out,    // chip address output,
   output   [8:1] reg_address_out,    // 256 words (512 bytes) register address out,
+	output        bitplane_dma,
+	output reg    bitplane_fetch_phase,
+	output reg    bitplane_fetch_phase_valid,
+	output        bitplane_fetch_unit_start,
   output  reg cpu_custom,   // CPU has access to custom chipset (registers and chipRAM / slowRAM)
   output  reg dbr,          // agnus requests data bus
   output  reg dbwe,          // agnus does a memory write cycle (only disk and blitter dma channels may do this)
@@ -86,6 +90,7 @@ module agnus
   output harddis,
   output varbeamen,
   output  int3,            // blitter finished interrupt (to Paula)
+	output        blit_nasty,
   input  [3:0] audio_dmal,      // audio dma data transfer request (from Paula)
   input  [3:0] audio_dmas,      // audio dma location pointer restart (from Paula)
   input  disk_dmal,          // disk dma data transfer request (from Paula)
@@ -120,6 +125,8 @@ wire  vbl;          ///JB: vertical blanking
 wire  vblend;          ///JB: last line of vertical blanking
 
 wire  blit_busy;        //blitter busy status
+wire        blit_active;
+wire        blit_flush;
 wire  blit_zero;        //blitter zero status
 wire  bltpri;          //blitter nasty
 wire  bplen;          //bitplane dma enable
@@ -153,6 +160,26 @@ wire  [20:1] address_bpl;    //bitplane dma engine chip address out
 wire  [8:1] reg_address_bpl;   //bitplane dma engine register address out
 wire  [20:1] address_spr;    //sprite dma engine chip address out
 wire  [8:1] reg_address_spr;   //sprite dma engine register address out
+
+assign bitplane_fetch_unit_start = clk7_en && hpos[0] && (reg_address_bpl == 8'h8F);
+assign bitplane_dma = dma_bpl;
+
+always @(posedge clk) begin
+	if (clk7_en) begin
+		if (reset) begin
+			bitplane_fetch_phase <= 1'b0;
+			bitplane_fetch_phase_valid <= 1'b0;
+		end else begin
+			if (bitplane_fetch_unit_start)
+				bitplane_fetch_phase_valid <= 1'b0;
+			if (dma_bpl && (reg_address_bpl == 8'h8B)) begin
+				bitplane_fetch_phase <= hpos[4];
+				bitplane_fetch_phase_valid <= 1'b1;
+			end
+		end
+	end
+end
+
 wire  [20:1] address_cop;    //copper dma engine chip address out
 wire  [8:1] reg_address_cop;   //copper dma engine register address out
 wire  [20:1] address_blt;    //blitter dma engine chip address out
@@ -252,7 +279,7 @@ begin
     address_out = address_cop;
     reg_address = reg_address_cop;
     dbwe = 0;
-  end else if (dma_blt && bls_cnt!=BLS_CNT_MAX) begin
+  end else if (dma_blt && (bls_cnt!=BLS_CNT_MAX || aga && blit_flush)) begin
     // bus allocated to blitter
     cpu_custom = 0;
     dbr = 1;
@@ -313,7 +340,7 @@ assign  spren = dmacon[5] & dmacon[9];
 assign ena_cop = ~dma_bpl;
 //dma enable for blitter tells the blitter that no higher priority dma channel is using the bus
 //since blitter has the lowest priority and can use any dma slot (even and odd) all other dma channels block blitter activity
-assign ena_blt = ~(dma_ref | dma_dsk | dma_aud | dma_spr | dma_bpl | dma_cop) && bls_cnt!=BLS_CNT_MAX ? 1'b1 : 1'b0;
+assign ena_blt = ~(dma_ref | dma_dsk | dma_aud | dma_spr | dma_bpl | dma_cop) && (bls_cnt!=BLS_CNT_MAX || aga && blit_flush) ? 1'b1 : 1'b0;
 
 //--------------------------------------------------------------------------------------
 
@@ -451,6 +478,8 @@ agnus_blitter bl1
   .we(we_blt),
   .zero(blit_zero),
   .busy(blit_busy),
+	.active(blit_active),
+	.flush(blit_flush),
   .int3(int3),
   .data_in(data_in),
   .data_out(data_blt),
@@ -458,6 +487,8 @@ agnus_blitter bl1
   .address_out(address_blt),
   .reg_address_out(reg_address_blt)
 );
+
+assign blit_nasty = bltpri & blten & blit_active;
 
 //--------------------------------------------------------------------------------------
 

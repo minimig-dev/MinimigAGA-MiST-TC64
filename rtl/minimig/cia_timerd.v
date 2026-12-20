@@ -89,7 +89,7 @@ always @(posedge clk)
     begin
       tod[23:0] <= 24'd0;
     end
-    else if (wr && !crb7) // crb7==0 enables writing to TOD counter
+    else if (wr && !crb7 && (tlo || tme || thi))
     begin
       if (tlo)
         tod[7:0] <= data_in[7:0];

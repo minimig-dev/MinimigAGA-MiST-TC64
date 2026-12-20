@@ -36,6 +36,11 @@ module denise (
   input  wire           cck,            // colour clock enable
   input  wire           reset,          // reset
   input  wire           strhor,         // horizontal strobe
+  input  wire           ocs_blank,
+  input  wire           bitplane_dma,
+  input  wire           bitplane_fetch_phase,
+  input  wire           bitplane_fetch_phase_valid,
+  input  wire           bitplane_fetch_unit_start,
   input  wire [  9-1:1] reg_address_in, // register adress inputs
   input  wire [ 16-1:0] data_in,        // bus data in
   input  wire [ 48-1:0] chip48,         // big chipram read
@@ -71,6 +76,8 @@ reg    [3:0] l_bpu;      // latched bitplane enable
 
 reg    [8:0] hdiwstrt;      // horizontal display window start position
 reg    [8:0] hdiwstop;      // horizontal display window stop position
+reg    [1:0] hdiwstrt_lo;
+reg    [1:0] hdiwstop_lo;
 
 wire  [8:1] bpldata_out;    // bitplane serial data out from shifters
 wire  [8:1] bpldata;      // raw bitplane serial video data
@@ -246,8 +253,10 @@ end
 // AMR - bplxor is active from first write to BPL1DAT until DIWSTOP. (Fixes Andromeda: Nexus 7, shade cluster part)
 
 always @ (posedge clk) begin
+  reg [1:0] diwstop_d;
   if (clk7_en) begin
-    if(reset || hpos[8:0]==hdiwstop[8:0])
+    diwstop_d <= {diwstop_d[0], hpos[8:0]==hdiwstop[8:0]};
+    if(reset || diwstop_d[1])
       bplxor   <= 8'd0;
 	else if (display_ena)
       bplxor   <= bplcon4[15:8];
@@ -282,9 +291,9 @@ always @(posedge clk)
 always @(posedge clk)
   if (clk7_en) begin
     if (reg_address_in[8:1]==DIWSTRT[8:1])
-      hdiwstrt[8] <= 1'b0; // diwstop H9 = 0
+      {hdiwstrt[8],hdiwstrt_lo} <= 3'b000; // diwstop H9 = 0
     else if (reg_address_in[8:1]==DIWHIGH[8:1] && ecs)
-      hdiwstrt[8] <= data_in[5];
+      {hdiwstrt[8],hdiwstrt_lo} <= {data_in[5],aga ? data_in[4:3] : 2'b00};
   end
 
 // HDIWSTOP
@@ -297,9 +306,9 @@ always @(posedge clk)
 always @(posedge clk)
   if (clk7_en) begin
     if (reg_address_in[8:1]==DIWSTOP[8:1])
-      hdiwstop[8] <= 1'b1; // diwstop H8 = 1
+      {hdiwstop[8],hdiwstop_lo} <= 3'b100; // diwstop H8 = 1
     else if (reg_address_in[8:1]==DIWHIGH[8:1] && ecs)
-      hdiwstop[8] <= data_in[13];
+      {hdiwstop[8],hdiwstop_lo} <= {data_in[13],aga ? data_in[12:11] : 2'b00};
   end
 
 assign deniseid_out = reg_address_in[8:1]==DENISEID[8:1] ? aga ? 16'h00f8 : ecs ? 16'hfffc : 16'hffff : 16'h0000;
@@ -310,19 +319,22 @@ assign deniseid_out = reg_address_in[8:1]==DENISEID[8:1] ? aga ? 16'h00f8 : ecs 
 // true when beamcounter satisfies horizontal diwstrt/diwstop limits
 // AMR - DIWSTART should win here - FIXME - revisit the border blanking problem.
 
-always @(posedge clk)
-  if (clk7_en) begin
-    if (hpos[8:0]==hdiwstrt[8:0])
-      window <= 1;
-    else if (hpos[8:0]==hdiwstop[8:0])
-      window <= 0;
-  end
+reg  [2:0] strt_d, stop_d;
+wire [3:0] strt_s = {strt_d, clk7_en && hpos[8:0]==hdiwstrt[8:0]};
+wire [3:0] stop_s = {stop_d, clk7_en && hpos[8:0]==hdiwstop[8:0]};
 
-reg window_ena;
-always @(posedge clk)
-  if (clk7_en) begin
-    window_ena <= window;
-  end
+always @(posedge clk) begin
+  strt_d <= strt_s[2:0];
+  stop_d <= stop_s[2:0];
+  if (strt_s[hdiwstrt_lo])
+    window <= 1;
+  else if (stop_s[hdiwstop_lo])
+    window <= 0;
+end
+
+reg [3:0] window_d;
+always @(posedge clk) window_d <= {window_d[2:0], window};
+wire window_ena = window_d[3];
 
 //--------------------------------------------------------------------------------------
 
@@ -341,6 +353,14 @@ denise_bitplanes bplm0
   .hires(hires),
   .shres(shres & ecs),
   .hpos(hpos),
+  .strhor(strhor),
+  .bitplane_dma(bitplane_dma),
+  .bitplane_fetch_phase(bitplane_fetch_phase),
+  .bitplane_fetch_phase_valid(bitplane_fetch_phase_valid),
+  .bitplane_fetch_unit_start(bitplane_fetch_unit_start),
+  .blank(ocs_blank),
+  .hdiw(window),
+  .planes(bpu),
   .bpldata(bpldata_out)
 );
 
