@@ -179,7 +179,7 @@ wire [ 16-1:0] tg68_cout;
 wire [ 16-1:0] tg68_cin;
 wire           tg68_cpuena;
 wire [  4-1:0] cpu_config;
-wire     [4:0] board_configured;
+wire     [6:0] board_configured;
 wire           turbochipram;
 wire           turbokick;
 wire     [1:0] slow_config;
@@ -280,6 +280,15 @@ wire           uart_in;
 wire           uart_out;
 wire           midi_in;
 wire           midi_out;
+
+// ethernet
+wire    [31:0] eth_status;
+wire           eth_mac_strobe, eth_mac_wr;
+wire     [7:0] eth_mac_byte;
+wire           eth_tx_strobe, eth_tx_rd;
+wire     [7:0] eth_tx_byte;
+wire           eth_rx_strobe, eth_rx_wr;
+wire     [7:0] eth_rx_byte;
 
 `ifdef MINIMIG_USE_HDMI
 wire        i2c_start;
@@ -723,6 +732,16 @@ user_io user_io(
      .KMS_LEVEL(kms_level),
      .CORE_TYPE(8'ha5),    // minimig core id (a1 - old minimig id, a5 - new aga minimig id)
      .CONF(core_config),
+     .eth_status(eth_status),
+     .eth_mac_wr(eth_mac_wr),
+     .eth_mac_strobe(eth_mac_strobe),
+     .eth_mac_byte(eth_mac_byte),
+     .eth_tx_rd(eth_tx_rd),
+     .eth_tx_strobe(eth_tx_strobe),
+     .eth_tx_byte(eth_tx_byte),
+     .eth_rx_wr(eth_rx_wr),
+     .eth_rx_strobe(eth_rx_strobe),
+     .eth_rx_byte(eth_rx_byte),
 `ifdef MINIMIG_USE_HDMI
      .i2c_start      (i2c_start      ),
      .i2c_read       (i2c_read       ),
@@ -883,6 +902,17 @@ minimig minimig (
   .aux_right_1  (aud_aux_right    ),  // Auxiliary audio
   .aux_left_2   (ds_aud           ),  // Auxiliary audio
   .aux_right_2  (ds_aud           ),  // Auxiliary audio
+  // ethernet
+  .eth_status     (eth_status     ),
+  .eth_mac_wr     (eth_mac_wr     ),
+  .eth_mac_strobe (eth_mac_strobe ),
+  .eth_mac_byte   (eth_mac_byte   ),
+  .eth_tx_rd      (eth_tx_rd      ),
+  .eth_tx_strobe  (eth_tx_strobe  ),
+  .eth_tx_byte    (eth_tx_byte    ),
+  .eth_rx_wr      (eth_rx_wr      ),
+  .eth_rx_strobe  (eth_rx_strobe  ),
+  .eth_rx_byte    (eth_rx_byte    ),
   //user i/o
   .cpu_config   (cpu_config       ), // CPU config
   .board_configured(board_configured),
@@ -921,7 +951,6 @@ minimig minimig (
   .step_sound   (fd_step),
   .hdd_sound    (hd_step)
 );
-
 
 // RTG support...
 vidclkcntrl vidclkcntrl (
@@ -1268,4 +1297,3 @@ spdif spdif
 `endif
 
 endmodule
-
