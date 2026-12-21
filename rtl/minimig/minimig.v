@@ -247,9 +247,20 @@ module minimig
     input   [15:0]aux_right_1,		// Auxiliary audio channels
     input   [15:0]aux_left_2,		// Auxiliary audio channels
     input   [15:0]aux_right_2,		// Auxiliary audio channels
+	// ethernet (via spi bus)
+	output [31:0] eth_status,
+	input  eth_mac_wr,
+	input  eth_mac_strobe,
+	input  [7:0] eth_mac_byte,
+	input  eth_tx_rd,
+	input  eth_tx_strobe,
+	output [7:0] eth_tx_byte,
+	input  eth_rx_wr,
+	input  eth_rx_strobe,
+	input  [7:0] eth_rx_byte,
 	//user i/o
   output  [3:0] cpu_config,
-  output  [5:0] board_configured,
+  output  [6:0] board_configured,
   output  turbochipram,
   output  turbokick,
   output  [1:0] slow_config,
@@ -302,9 +313,10 @@ wire		[15:0] user_data_out;	//user IO data out
 wire		[15:0] gary_data_out;	//data out from memory bus multiplexer
 wire		[15:0] gayle_data_out;	//Gayle data out
 wire		[15:0] cia_data_out;	//cia A+B data bus out
-wire		[15:0] toc_data_out; //Toccata sound card data out
-wire		[15:0] ctrl_data_out; //Toccata sound card data out
-wire		[15:0] rtc_data_out;  //RTC data out
+wire		[15:0] toc_data_out;	//Toccata sound card data out
+wire		[15:0] ctrl_data_out;	//Control card data out
+wire		[15:0] eth_data_out;	//Ethernet card data out
+wire		[15:0] rtc_data_out;	//RTC data out
 wire		[15:0] ar3_data_out;	//Action Replay data out
 
 //local signals for spi bus
@@ -351,14 +363,16 @@ wire		sel_cia;				//CIA address space
 wire		sel_reg;				//chip register select
 wire		sel_cia_a;				//cia A select
 wire		sel_cia_b;				//cia B select
-wire		sel_rtc;      // RTC select
-wire		sel_toccata; // Toccata sound card select
-wire		sel_control; // Control board select
+wire		sel_rtc;				//RTC select
+wire		sel_toccata;			//Toccata sound card select
+wire		sel_control;			//Control board select
+wire		sel_eth;				//Ethernet card
 wire		sel_autoconfig;
 wire		int2;					//intterrupt 2
 wire		int3;					//intterrupt 3 
 wire		int6;					//intterrupt 6
-wire		int6_toc;			//intterrupt 6
+wire		int6_toc;				//intterrupt 6
+wire		int2_eth;				//intterrupt 2
 wire		[7:0] osd_ctrl;			//OSD control
 wire    kb_lmb;
 wire    kb_rmb;
@@ -629,7 +643,7 @@ paula PAULA1
 	.sof(sof),
   .strhor(strhor_paula),
   .vblint(vbl_int),
-	.int2(int2|gayle_irq|ext_int2),
+	.int2(int2|gayle_irq|ext_int2|int2_eth),
 	.int3(int3),
 	.int6(int6|ext_int6|int6_toc),
 	._ipl(_iplx),
@@ -714,7 +728,7 @@ end
 
 //instantiate user IO
 userio USERIO1 
-(	
+(
 	.clk(clk),
   .clk7_en(clk7_en),
   .clk7n_en(clk7n_en),
@@ -798,7 +812,7 @@ debug DEBUG1 (
 
 //instantiate Denise
 denise DENISE1
-(		
+(
   .clk(clk),
   .clk7_en(clk7_en),
   .c1(c1),
@@ -823,7 +837,7 @@ denise DENISE1
 
 //instantiate Amber
 amber AMBER1
-(		
+(
 	.clk(clk),
 	.dblscan(_15khz && !varbeamen),
 	.varbeamen(varbeamen),
@@ -1047,6 +1061,7 @@ minimig_sram_bridge RAM1
 );
 
 `ifdef MINIMIG_HRTMON_CART
+
 cart CART1
 (
   .clk            (clk            ),
@@ -1072,11 +1087,14 @@ cart CART1
 //  .aron           (aron           ),
   .cpuhlt         (cpuhlt         )
 );
+
 `else
+
 	assign sel_cart = 1'b0;
 	assign cart_data_out = 16'h0000;
 	assign int7 = 1'b0;
 	assign ovr = 1'b0;
+
 `endif
 
 //level 7 interrupt for CPU
@@ -1085,8 +1103,9 @@ assign _cpu_ipl = int7 ? 3'b000 : _iplx;	//m68k interrupt request
 assign cpu_data_in2 = chip48[47:32];
 
 wire [7:0] toccata_base_addr; // IO base address for Toccata card
-wire [7:0] control_base_addr; // IO base address for control card
-wire [5:0] board_configured_i;// IO board configured
+wire [7:0] control_base_addr; // IO base address for Control card
+wire [7:0] eth_base_addr;     // IO base address for Ethernet card
+wire [6:0] board_configured_i;// IO board configured
 
 wire sel_drivesounds;
 //instantiate gary
@@ -1133,6 +1152,7 @@ gary GARY1
 	.sel_rtc(sel_rtc),
 	.sel_toccata(sel_toccata),
 	.sel_control(sel_control),
+	.sel_eth(sel_eth),
 	.sel_ide(sel_ide),
 	.sel_gayle(sel_gayle),
 	.sel_autoconfig(sel_autoconfig),
@@ -1140,7 +1160,8 @@ gary GARY1
 	// Auto config IO BASE
 	.board_configured(board_configured_i),
 	.toccata_base_addr(toccata_base_addr),
-	.control_base_addr(control_base_addr)
+	.control_base_addr(control_base_addr),
+	.eth_base_addr(eth_base_addr)
 );
 
 gayle GAYLE1
@@ -1230,8 +1251,17 @@ localparam MMCB = 1'b1;
 localparam MMCB = 1'b0;
 `endif
 
-minimig_autoconfig#(.TOCCATA_SND(MMTOC),.CONTROL_BOARD(MMCB)) autoconfig
-(
+`ifdef MINIMIG_ETHERNET
+localparam MMETH = 1'b1;
+`else
+localparam MMETH = 1'b0;
+`endif
+
+minimig_autoconfig #(
+	.TOCCATA_SND(MMTOC),
+	.CONTROL_BOARD(MMCB),
+	.ETH_BOARD(MMETH)
+) autoconfig (
 	.clk(clk),
 	.clk7_en(clk7_en),
 	.reset(reset),
@@ -1250,7 +1280,8 @@ minimig_autoconfig#(.TOCCATA_SND(MMTOC),.CONTROL_BOARD(MMCB)) autoconfig
 	.board_shutup(),
 	.autoconfig_done(),
 	.toccata_base_addr(toccata_base_addr),
-	.control_base_addr(control_base_addr)
+	.control_base_addr(control_base_addr),
+	.eth_base_addr(eth_base_addr)
 );
 
 assign board_configured = board_configured_i;
@@ -1333,6 +1364,42 @@ assign track_vsync=1'b0;
 
 `endif
 
+`ifdef MINIMIG_ETHERNET
+
+xsurf ethernet
+(
+  .clk(clk),
+  .clk7_en(clk7_en),
+  .rst(reset),
+  .sel(sel_eth),
+  .cpu_rd(cpu_rd),
+  .cpu_hwr(cpu_hwr),
+  .cpu_lwr(cpu_lwr),
+  .addr(cpu_address_out[15:1]),
+  .din(cpu_data_out),
+  .dout(eth_data_out),
+  .int2(int2_eth),
+  .eth_status(eth_status),
+  .eth_mac_wr(eth_mac_wr),
+  .eth_mac_strobe(eth_mac_strobe),
+  .eth_mac_byte(eth_mac_byte),
+  .eth_tx_rd(eth_tx_rd),
+  .eth_tx_strobe(eth_tx_strobe),
+  .eth_tx_byte(eth_tx_byte),
+  .eth_rx_wr(eth_rx_wr),
+  .eth_rx_strobe(eth_rx_strobe),
+  .eth_rx_byte(eth_rx_byte)
+);
+
+`else
+
+  assign int2_eth = 1'b0;
+  assign eth_data_out = 16'd0;
+  assign eth_tx_byte = 8'd0;
+  assign eth_status = 32'd0;
+
+`endif
+
 // Mix the Paula, CDDA, Toccata and auxiliary audio data
 
 AudioMix tocAudioMix
@@ -1368,19 +1435,19 @@ AudioMix tocAudioMix
 
 //data multiplexer
 assign cpu_data_in[15:0] = gary_data_out[15:0]
-						 | cia_data_out[15:0]
-						 | gayle_data_out[15:0]
-             | cart_data_out[15:0]
-             | rtc_data_out
-				 | toc_data_out[15:0]
-				 | ctrl_data_out
-				 | autoconfig_data_out;
+			| cia_data_out[15:0]
+			| gayle_data_out[15:0]
+			| cart_data_out[15:0]
+			| rtc_data_out
+			| toc_data_out[15:0]
+			| ctrl_data_out
+			| eth_data_out[15:0]
+			| autoconfig_data_out;
 
 assign custom_data_out[15:0] = agnus_data_out[15:0]
-							 | paula_data_out[15:0]
-							 | denise_data_out[15:0]
-							 | user_data_out[15:0];
-
+			| paula_data_out[15:0]
+			| denise_data_out[15:0]
+			| user_data_out[15:0];
 
 //--------------------------------------------------------------------------------------
 

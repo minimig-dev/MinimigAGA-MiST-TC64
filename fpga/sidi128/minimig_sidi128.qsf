@@ -440,6 +440,7 @@ set_global_assignment -name VERILOG_MACRO "MINIMIG_I2S_AUDIO_HDMI=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_SPDIF_AUDIO=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_USE_MIDI_PINS=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_TOCCATA=1"
+set_global_assignment -name VERILOG_MACRO "MINIMIG_ETHERNET=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_CDDA=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_SIDI128_EXPANSION=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_HRTMON_CART=1"
@@ -491,6 +492,8 @@ set_global_assignment -name SYSTEMVERILOG_FILE "../../rtl/fpga-toccata/toccata_p
 set_global_assignment -name SYSTEMVERILOG_FILE "../../rtl/fpga-toccata/toccata_fifo.sv"
 set_global_assignment -name SYSTEMVERILOG_FILE "../../rtl/fpga-toccata/toccata_capture.sv"
 set_global_assignment -name SYSTEMVERILOG_FILE "../../rtl/fpga-toccata/toccata.sv"
+set_global_assignment -name VERILOG_FILE ../../rtl/xsurf/xsurf.v
+set_global_assignment -name VERILOG_FILE ../../rtl/xsurf/rtl8019.v
 set_global_assignment -name SIGNALTAP_FILE output_files/tg68k.stp
 set_global_assignment -name SIGNALTAP_FILE output_files/spi.stp
 set_global_assignment -name SIGNALTAP_FILE hdmi.stp
