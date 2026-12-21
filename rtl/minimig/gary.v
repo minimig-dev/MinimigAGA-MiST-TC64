@@ -93,13 +93,16 @@ module gary
 	output	sel_rtc,				//select $DCxxxx
 	output	sel_ide,				//select $DAxxxx
 	output	sel_toccata,            //select toccata sound card
-	output	sel_control,            //select toccata sound card
+	output	sel_control,			//select control card
+	output	sel_eth,				//select ethernet card
 	output	sel_gayle,				//select $DExxxx
 	output	sel_autoconfig,		// select $E8xxxx
-	output   sel_drivesounds,     // select $EAxxxx - $EFxxxx
-	input		[5:0] board_configured,  //autoconfig board configured, base address valid
+	output	sel_drivesounds,		//select $EB0000 - $EFFFFF
+
+	input [6:0] board_configured,	//autoconfig board configured, base address valid
 	input		[7:0] toccata_base_addr, //base address for the Toccata sound card
-	input		[7:0] control_base_addr  //base address for the Toccata sound card
+	input [7:0] control_base_addr,	//base address for the Control card
+	input [7:0] eth_base_addr		//base address for the Ethernet card
 );
 
 wire	[2:0] t_sel_slow;
@@ -173,13 +176,15 @@ assign sel_gayle = |hdc_ena && cpu_address_in[23:12]==12'b1101_1110_0001 ? 1'b1 
 
 assign sel_autoconfig = cpu_address_in[23:16]==8'b1110_1000 ? 1'b1 : 1'b0;		//AUTOCONFIG registers at $E80000 - $E8FFFF
 
-assign sel_drivesounds = cpu_address_in[23:19]==5'b1110_1 ? (cpu_address_in[18] | (&cpu_address_in[17:16])) : 1'b0;		//Drivesound RAM at $EB0000 - $EF0000
+assign sel_drivesounds = cpu_address_in[23:19]==5'b1110_1 ? (cpu_address_in[18] | (&cpu_address_in[17:16])) : 1'b0; //Drivesound RAM at $EB0000 - $EFFFFF
 
 assign sel_rtc = (cpu_address_in[23:16]==8'b1101_1100) ? 1'b1 : 1'b0;   //RTC registers at $DC0000 - $DCFFFF
 
-assign sel_toccata = (cpu_address_in[23:16] == toccata_base_addr) && board_configured[4] ? 1'b1 : 1'b0; //Toccata sound card at $E90000 - $E9FFFF
+assign sel_toccata = (cpu_address_in[23:16] == toccata_base_addr) && board_configured[4] ? 1'b1 : 1'b0; //Toccata sound card
 
-assign sel_control = (cpu_address_in[23:16] == control_base_addr) && board_configured[5] ? 1'b1 : 1'b0; //Control board at $EA0000 - $EAFFFF
+assign sel_control = (cpu_address_in[23:16] == control_base_addr) && board_configured[5] ? 1'b1 : 1'b0; //Control board
+
+assign sel_eth = (cpu_address_in[23:16] == eth_base_addr) && board_configured[6] ? 1'b1 : 1'b0; //Ethernet card
 
 assign sel_reg = cpu_address_in[23:16]==8'b1101_1111
               || cpu_address_in[23:21]==3'b110 && cpu_address_in[20:19]!=2'b11 && ~|t_sel_slow;

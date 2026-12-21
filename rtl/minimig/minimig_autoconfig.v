@@ -2,7 +2,8 @@
 
 module minimig_autoconfig #(
 	parameter TOCCATA_SND = 1'b0, // Toccata sound card enabled?
-	parameter CONTROL_BOARD = 1'b0 // Control board enabled?
+	parameter CONTROL_BOARD = 1'b0, // Control board enabled?
+	parameter ETH_BOARD     = 1'b0  // Ethernet card enabled?
 ) (
 	input clk,
 	input clk7_en,
@@ -18,10 +19,11 @@ module minimig_autoconfig #(
 	input	[1:0] fastram_config,
 	input m68020,
 	input [1:0] ram_64meg,
-	output reg [5:0] board_configured,
-	output reg [5:0] board_shutup,
-	output reg [7:0] toccata_base_addr, // Base address for the cards
-	output reg [7:0] control_base_addr, // Base address for the cards
+	output reg [6:0] board_configured,
+	output reg [6:0] board_shutup,
+	output reg [7:0] toccata_base_addr, // Base address for Toccata
+	output reg [7:0] control_base_addr, // Base address for Control
+	output reg [7:0] eth_base_addr,     // Base address for Ethernet
 	output reg autoconfig_done
 );
 
@@ -56,13 +58,15 @@ begin
 	if(reset)
 	begin
 		init<=1'b1;
-		board_configured<=6'b000000;
+		board_configured<=7'h0;
 		acdevice<=3'b000;
 		ramsize<=4'b1111;	// Disable RAM briefly at reset
 		roma_wr<=9'h001;
-		board_shutup<=6'b000000;
+		board_shutup<=7'h0;
 		autoconfig_done<=1'b0;
+		control_base_addr<=8'h0;
 		toccata_base_addr<=8'h0;
+		eth_base_addr<=8'h0;
 	end
 	
 	if(init)
@@ -76,8 +80,9 @@ begin
 		roma_wr[8:0] <= 9'h001;	// Write address for modifying size of ZII RAM.
 		rom_we<=1'b1;
 	
-		// Either 1st board (ZII fast RAM) or null board if RAM is disabled
-		acdevice <= |fastram_config ? 3'b000 : (TOCCATA_SND == 1'b1 ? 3'b101 : 3'b111);
+		// Select first device for the reset process
+		acdevice <= |fastram_config ? 3'b000 : (TOCCATA_SND ? 3'b101
+			: (ETH_BOARD ? 3'b100 : (CONTROL_BOARD ? 3'b110 : 3'b111)));
 		init<=1'b0;
 	end
 	else
@@ -98,12 +103,18 @@ begin
 								rom_we<=1'b1;
 
 								board_configured[0] <= 1'b1;
-								acdevice<=(&fastram_config & m68020) ? 3'b001 : (TOCCATA_SND == 1'b1 ? 3'b101 : 3'b111); // ZIII RAM or Toccata next
+								acdevice <= (&fastram_config & m68020) ? 3'b001 : (TOCCATA_SND ? 3'b101
+									: (ETH_BOARD ? 3'b100 : (CONTROL_BOARD ? 3'b110 : 3'b111)));
+							end
+						3'b100: begin // Ethernet card
+								board_configured[6] <= 1'b1;
+								eth_base_addr <= data_in[7:0];
+								acdevice <= CONTROL_BOARD ? 3'b110 : 3'b111;
 							end
 						3'b101: begin // Toccata sound card
 								board_configured[4] <= 1'b1;
-								acdevice<=CONTROL_BOARD ? 3'b110 : 3'b111; // NULL device to terminate the chain
 								toccata_base_addr <= data_in[7:0]; // Store Toccata base address
+								acdevice <= ETH_BOARD ? 3'b100 : (CONTROL_BOARD ? 3'b110 : 3'b111);
 							end
 						3'b110: begin // Minimig Control board
 								board_configured[5] <= 1'b1;
@@ -118,7 +129,6 @@ begin
 					case(acdevice)
 						3'b001 : begin // ZIII RAM
 								board_configured[1] <= 1'b1;
-								
 								roma_wr[8:6] <= 3'b011;	// Third ZIII entry
 								roma_wr[5:0] <= 6'h05;	// Write address for modifying size of 3rd ZIII RAM.
 								ramsize <= ram_64meg[1] ? 4'b1111 : (|slowram_config ? 4'b1000 : 4'b0111); // 16 meg if dual SDRAM, otherwise 2 meg or 4 meg depending on slowram config.
@@ -137,15 +147,8 @@ begin
 							end
 						3'b011 : begin // ZIII RAM 3 - Use leftover space in the memory map.
 								board_configured[3] <= 1'b1;
-								if (TOCCATA_SND == 1'b1) begin
-									acdevice<=3'b101; // Toccata sound card
-								end else begin
-									acdevice<=CONTROL_BOARD ? 3'b110 : 3'b111; // Either control board or NULL device to terminate the chain
-								end
-							end
-						3'b100 : begin // ETH
-								board_configured[3] <= 1'b1;
-								acdevice<=3'b111; // NULL device to terminate the chain
+								acdevice <= TOCCATA_SND ? 3'b101 : (ETH_BOARD ? 3'b100
+									: (CONTROL_BOARD ? 3'b110 : 3'b111));
 							end
 						default:
 							;
@@ -153,8 +156,12 @@ begin
 				end
 				9'h04c : begin // Zorro II / III shut up register
 					case(acdevice)
+						3'b100: begin // Shut up Ethernet card
+								acdevice <= CONTROL_BOARD ? 3'b110 : 3'b111;
+								board_shutup[6] <= 1'b1;
+							end
 						3'b101: begin // Shut up Toccata Sound card
-								acdevice<=CONTROL_BOARD ? 3'b110 : 3'b111; // Either control board or NULL device to terminate the chain
+								acdevice <= ETH_BOARD ? 3'b100 : (CONTROL_BOARD ? 3'b110 : 3'b111);
 								board_shutup[4] <= 1'b1;
 							end
 						3'b110: begin // Shut up Control board
