@@ -176,7 +176,9 @@ assign sel_gayle = |hdc_ena && cpu_address_in[23:12]==12'b1101_1110_0001 ? 1'b1 
 
 assign sel_autoconfig = cpu_address_in[23:16]==8'b1110_1000 ? 1'b1 : 1'b0;		//AUTOCONFIG registers at $E80000 - $E8FFFF
 
-assign sel_drivesounds = cpu_address_in[23:19]==5'b1110_1 ? (cpu_address_in[18] | (&cpu_address_in[17:16])) : 1'b0; //Drivesound RAM at $EB0000 - $EFFFFF
+//Drivesound RAM at $EB0000 - $EFFFFF
+//$EB0000 - $EEFFFF is writeable only before eth/toccata/control board is configured
+assign sel_drivesounds = cpu_address_in[23:19]==5'b1110_1 ? (&cpu_address_in[18:16] | (~|board_configured[6:4] & (cpu_address_in[18] | (&cpu_address_in[17:16])))) : 1'b0;
 
 assign sel_rtc = (cpu_address_in[23:16]==8'b1101_1100) ? 1'b1 : 1'b0;   //RTC registers at $DC0000 - $DCFFFF
 
