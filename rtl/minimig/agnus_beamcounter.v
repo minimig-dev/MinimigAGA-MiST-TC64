@@ -146,7 +146,7 @@ always @ (posedge clk) begin
       beamcon0_sh <= #1 {10'b0, ~ntsc, 5'b0};
 	 end else if ((reg_address_in[8:1] == BEAMCON0[8:1]) && ecs) begin
 		// Write to shadow register only in RTG mode when lpendis or displaydual are high
-		if(!rd && (data_in[13] || data_in[6]))
+		if(!rd && (data_in[13] || (data_in[7] && data_in[6])))
 			beamcon0_sh <= #1 data_in;
 		else // Otherwise update the non-shadowed reg 
 			beamcon0_reg <= #1 data_in;
@@ -164,7 +164,7 @@ wire cscben       = beamcon0_reg[10];
 wire varvsyen     = displaydual ? beamcon0_sh[9] :beamcon0_reg[ 9];
 wire varhsyen     = displaydual ? beamcon0_sh[8] :beamcon0_reg[ 8];
 wire varbeamen    = displaydual ? beamcon0_sh[7] :beamcon0_reg[ 7];
-wire displaydual  = beamcon0_sh[ 6];
+wire displaydual  = beamcon0_sh[ 7] & beamcon0_sh[ 6];
 wire displaypal   = beamcon0_reg[ 5];
 wire varcsyen     = displaydual ? beamcon0_sh[4] :beamcon0_reg[ 4];
 wire blanken      = displaydual ? beamcon0_sh[3] :beamcon0_reg[ 3];

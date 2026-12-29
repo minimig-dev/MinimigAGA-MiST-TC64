@@ -39,6 +39,7 @@ module minimig_m68k_bridge
 	input	vpa,					// valid peripheral address (CIAs)
 	input	dbr, 					// data bus request, Gary keeps CPU off the bus (custom chips transfer data)
 	input	dbs,					// data bus slowdown (access to chip ram or custom registers)
+	input	blit_nasty,
 	input	xbs,					// cross bridge access (active dbr holds off CPU access)
   input nrdy,         // target device is not ready
 	output	bls,					// blitter slowdown, tells the blitter that CPU wants the bus
@@ -199,11 +200,13 @@ assign _as_and_cs = !halt ? _as : !host_cs;
 // data transfer acknowledge in normal mode
 reg _ta_n;
 //always @(posedge clk28m or posedge _as)
+wire blt_wr = !lr_w && address[23:16] == 8'hDF && address[8:6] == 3'b001 && address[5:1] <= 5'h1A;
+
 always @(posedge clk or posedge _as_and_cs)
   if (_as_and_cs)
     _ta_n <= VCC;
   else if (clk7n_en) begin
-    if (!l_as && cck && ((!vpa && !(dbr && dbs)) || (vpa && vma && eclk[8])) && !nrdy)
+    if (!l_as && cck && ((!vpa && !(dbr && dbs) && !(blit_nasty && blt_wr)) || (vpa && vma && eclk[8])) && !nrdy)
   //  else if (!_as && cck && ((!vpa && !(dbr && dbs)) || (vpa && vma && eclk[8])) && !nrdy)
       _ta_n <= GND; 
   end

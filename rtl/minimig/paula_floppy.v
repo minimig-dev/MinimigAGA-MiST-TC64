@@ -693,8 +693,27 @@ assign busrd = (reg_address_in[8:1]==DSKDATR[8:1]) ? 1'b1 : 1'b0;
 //disk buffer bus write address decode
 assign buswr = (reg_address_in[8:1]==DSKDAT[8:1]) ? 1'b1 : 1'b0;
 
+reg		mfm_prev;
+wire	[15:0] rx_mfm;
+genvar mfm_i;
+generate
+	for (mfm_i = 0; mfm_i < 8; mfm_i = mfm_i + 1) begin : mfm_clk
+		assign rx_mfm[2*mfm_i]   = rx_data[2*mfm_i];
+		assign rx_mfm[2*mfm_i+1] = ~((mfm_i == 7 ? mfm_prev : rx_data[2*mfm_i+2]) | rx_data[2*mfm_i]);
+	end
+endgenerate
+wire	rx_issync = (rx_data[15:0] == dsksync[15:0]) || (rx_data[15:0] == 16'h4489);
+
+always @(posedge clk)
+	if (clk7_en) begin
+		if (!trackrd)
+			mfm_prev <= 1'b0;
+		else if (spidat)
+			mfm_prev <= rx_data[0];
+	end
+
 //fifo data input multiplexer
-assign fifo_in[15:0] = trackrd ? rx_data[15:0] : data_in[15:0];
+assign fifo_in[15:0] = trackrd ? (rx_issync ? rx_data[15:0] : rx_mfm[15:0]) : data_in[15:0];
 
 //fifo write control
 assign fifo_wr = (trackrdok & spidat & ~lenzero) | (buswr & dmaon);

@@ -446,6 +446,7 @@ set_global_assignment -name VERILOG_MACRO "MINIMIG_HRTMON_CART=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_DRIVESOUNDS=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_CONTROL_BOARD=1"
 set_global_assignment -name VERILOG_MACRO "MINIMIG_AUX_AUDIO=1"
+set_global_assignment -name VERILOG_MACRO "MINIMIG_OCS_LORES_STREAM=1"
 
 set_global_assignment -name FORCE_SYNCH_CLEAR OFF
 set_global_assignment -name PRE_MAPPING_RESYNTHESIS ON

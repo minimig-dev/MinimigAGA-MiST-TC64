@@ -84,7 +84,8 @@ module sdram_ctrl(
   output reg            enaWRreg,
   output reg            ena7RDreg,
   output reg            ena7WRreg,
-  output wire           cpuena
+  output wire           cpuena,
+  output wire           wb_pending
 );
 
 parameter addr_max_bits=26;
@@ -192,6 +193,7 @@ wire [16-1:0] writebufferWR2;
 reg  [16-1:0] writebufferWR2_reg;
 wire [ 2-1:0] writebuffer_dqm2;
 reg           writebuffer_ack;
+assign wb_pending = writebuffer_req ^ writebuffer_ack;
 
 reg  [addr_max_bits+addr_prefix_bits-1:1] cpuAddr_r; // registered CPU address - cpuAddr must be stable one cycle before cpuCSn
 

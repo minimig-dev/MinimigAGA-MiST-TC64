@@ -265,6 +265,25 @@ assign cpu_cache_enable = cpu_cache_ctrl[0];
 assign cpu_cache_freeze = cpu_cache_ctrl[1];
 assign cpu_cache_clear  = cc_clr_r[0] && !cc_clr_r[1];
 
+reg           cc_clr_d;
+reg           clr_pend;
+wire          sdr_clearing;
+wire          clr_go;
+assign clr_go       = clr_pend && (cpu_sm_state == CPU_SM_INIT) && (sdr_sm_state == SDR_SM_IDLE);
+assign sdr_clearing = (sdr_sm_state == SDR_SM_INIT0) || (sdr_sm_state == SDR_SM_INIT1);
+always @ (posedge clk) begin
+  if (rst) begin
+    cc_clr_d <= #1 1'b0;
+    clr_pend <= #1 1'b0;
+  end else begin
+    cc_clr_d <= #1 cc_clr;
+    if (clr_go)
+      clr_pend <= #1 1'b0;
+    else if (cc_clr && !cc_clr_d)
+      clr_pend <= #1 1'b1;
+  end
+end
+
 always @ (posedge clk) begin
   if (rst) begin
     cc_en  <= #1 1'b0;
@@ -357,6 +376,8 @@ always @ (posedge clk) begin
 
     if (cacheline_clr) cpu_cacheline_i_dirty <= #1 1'b1;
     if (cacheline_clr) cpu_cacheline_d_dirty <= #1 1'b1;
+    if (snoop_act && snoop_adr[25:4] == cpu_cacheline_i_adr) cpu_cacheline_i_dirty <= #1 1'b1;
+    if (snoop_act && snoop_adr[25:4] == cpu_cacheline_d_adr) cpu_cacheline_d_dirty <= #1 1'b1;
 
     cpu_adr_blk_ptr_prev <= #1 cpu_adr_blk_ptr;
     cpu_cacheline_cnt <= #1 cpu_cacheline_cnt + 1'b1;
@@ -365,7 +386,7 @@ always @ (posedge clk) begin
     case (cpu_sm_state)
       CPU_SM_INIT : begin
         // waiting for cache init
-        if (cache_init_done) begin
+        if (cache_init_done && !clr_pend && !sdr_clearing) begin
           cpu_sm_state <= #1 CPU_SM_IDLE;
         end else begin
           cpu_sm_state <= #1 CPU_SM_INIT;
@@ -411,9 +432,11 @@ always @ (posedge clk) begin
             cpu_cacheline_cnt <= #1 2'b00;
           end
         end else begin
-          if (cc_clr)
+          if (clr_pend) begin
             cpu_sm_state <= #1 CPU_SM_INIT;
-          else
+            cpu_cacheline_i_dirty <= #1 1'b1;
+            cpu_cacheline_d_dirty <= #1 1'b1;
+          end else
             cpu_cacheline_ready <= 1'b1;
         end
       end
@@ -421,6 +444,8 @@ always @ (posedge clk) begin
       if (!cpu_cs) begin
           cpu_sm_state <= #1 CPU_SM_WRITE_32BIT;
           cpu_cacheline_ready<= 1'b1;
+      end else begin
+          cpu_cacheline_ready <= 1'b1;
       end
       CPU_SM_WRITE_32BIT :
       if (cpu_cs) begin
@@ -491,6 +516,18 @@ always @ (posedge clk) begin
         cpu_adr_blk_ptr <= cpu_adr_blk_ptr_next;
         // on hit update LRU flag in tag memory
 
+        if (cc_en && level1_d && dtag0_match && dtag0_valid) begin
+          cpu_cacheline_d_lo[{cpu_adr_blk_ptr_prev[2:1], 1'b0}] <= #1 ddram0_cpu_dat_r[ 7: 0];
+          cpu_cacheline_d_hi[{cpu_adr_blk_ptr_prev[2:1], 1'b0}] <= #1 ddram0_cpu_dat_r[15: 8];
+          cpu_cacheline_d_lo[{cpu_adr_blk_ptr_prev[2:1], 1'b1}] <= #1 ddram0_cpu_dat_r[23:16];
+          cpu_cacheline_d_hi[{cpu_adr_blk_ptr_prev[2:1], 1'b1}] <= #1 ddram0_cpu_dat_r[31:24];
+        end else if (cc_en && level1_d && dtag1_match && dtag1_valid) begin
+          cpu_cacheline_d_lo[{cpu_adr_blk_ptr_prev[2:1], 1'b0}] <= #1 ddram1_cpu_dat_r[ 7: 0];
+          cpu_cacheline_d_hi[{cpu_adr_blk_ptr_prev[2:1], 1'b0}] <= #1 ddram1_cpu_dat_r[15: 8];
+          cpu_cacheline_d_lo[{cpu_adr_blk_ptr_prev[2:1], 1'b1}] <= #1 ddram1_cpu_dat_r[23:16];
+          cpu_cacheline_d_hi[{cpu_adr_blk_ptr_prev[2:1], 1'b1}] <= #1 ddram1_cpu_dat_r[31:24];
+        end
+
         if (cc_en && itag0_match && itag0_valid && level1_i) begin
           // data is already in instruction cache way 0
           cpu_sm_itag_we <= #1 (cpu_cacheline_cnt == 2'b00); // update at the first cycle only
@@ -517,10 +554,6 @@ always @ (posedge clk) begin
           // data is already in data cache way 0
           cpu_sm_dtag_we <= #1 (cpu_cacheline_cnt == 2'b00); // update at the first cycle only
           cpu_sm_tag_dat_w <= #1 {1'b0, dtram_cpu_dat_r[30:0]};
-          cpu_cacheline_d_lo[{cpu_adr_blk_ptr_prev[2:1], 1'b0}] <= #1 ddram0_cpu_dat_r[ 7: 0];
-          cpu_cacheline_d_hi[{cpu_adr_blk_ptr_prev[2:1], 1'b0}] <= #1 ddram0_cpu_dat_r[15: 8];
-          cpu_cacheline_d_lo[{cpu_adr_blk_ptr_prev[2:1], 1'b1}] <= #1 ddram0_cpu_dat_r[23:16];
-          cpu_cacheline_d_hi[{cpu_adr_blk_ptr_prev[2:1], 1'b1}] <= #1 ddram0_cpu_dat_r[31:24];
           if(cpu_cacheline_cnt == 2'b00)
               cpu_dat_r <= cpu_adr_blk[0] ? ddram0_cpu_dat_r[31:16] : ddram0_cpu_dat_r[15:0];
 
@@ -528,10 +561,6 @@ always @ (posedge clk) begin
           // data is already in data cache way 1
           cpu_sm_dtag_we <= #1 (cpu_cacheline_cnt == 2'b00); // update at the first cycle only
           cpu_sm_tag_dat_w <= #1 {1'b1, dtram_cpu_dat_r[30:0]};
-          cpu_cacheline_d_lo[{cpu_adr_blk_ptr_prev[2:1], 1'b0}] <= #1 ddram1_cpu_dat_r[ 7: 0];
-          cpu_cacheline_d_hi[{cpu_adr_blk_ptr_prev[2:1], 1'b0}] <= #1 ddram1_cpu_dat_r[15: 8];
-          cpu_cacheline_d_lo[{cpu_adr_blk_ptr_prev[2:1], 1'b1}] <= #1 ddram1_cpu_dat_r[23:16];
-          cpu_cacheline_d_hi[{cpu_adr_blk_ptr_prev[2:1], 1'b1}] <= #1 ddram1_cpu_dat_r[31:24];
           if(cpu_cacheline_cnt == 2'b00)
               cpu_dat_r <= cpu_adr_blk[0] ? ddram1_cpu_dat_r[31:16] : ddram1_cpu_dat_r[15:0];
 
@@ -727,7 +756,7 @@ always @ (posedge clk) begin
         // wait for action
         cache_init_done <= #1 1'b1;
         sdr_sm_adr <= #1 snoop_adr[11:2];
-        if (cc_clr) begin
+        if (clr_go) begin
           sdr_sm_state <= #1 SDR_SM_INIT0;
         end
         else if (snoop_act) begin

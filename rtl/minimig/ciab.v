@@ -204,6 +204,7 @@ cia_timera tmra
   .data_in(data_in),
   .data_out(tmra_out),
   .eclk(eclk),
+  .cnt(1'b1),
   .tmra_ovf(tmra_ovf),
   .irq(ta),
   .spmode()
@@ -224,6 +225,7 @@ cia_timerb tmrb
   .data_in(data_in),
   .data_out(tmrb_out),
   .eclk(eclk),
+  .cnt(1'b1),
   .tmra_ovf(tmra_ovf),
   .irq(tb)
 );

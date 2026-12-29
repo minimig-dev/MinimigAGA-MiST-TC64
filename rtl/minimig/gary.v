@@ -181,7 +181,8 @@ assign sel_toccata = (cpu_address_in[23:16] == toccata_base_addr) && board_confi
 
 assign sel_control = (cpu_address_in[23:16] == control_base_addr) && board_configured[5] ? 1'b1 : 1'b0; //Control board at $EA0000 - $EAFFFF
 
-assign sel_reg = cpu_address_in[23:21]==3'b110 ? ~(|t_sel_slow | sel_rtc | sel_ide | sel_gayle) : 1'b0;		//chip registers at $DF0000 - $DFFFFF
+assign sel_reg = cpu_address_in[23:16]==8'b1101_1111
+              || cpu_address_in[23:21]==3'b110 && cpu_address_in[20:19]!=2'b11 && ~|t_sel_slow;
 
 assign sel_cia = cpu_address_in[23:20]==4'b1011 ? 1'b1 : 1'b0;
 
